@@ -1,0 +1,128 @@
+# Couche d'intégration — plateforme de mobilité multimodale
+
+Cette couche fédère les deux systèmes legacy **sans les modifier** :
+- **Modèle canonique** : le format pivot commun.
+- **Bridges de protocole** : CORBA↔REST et SOAP↔REST.
+- **Orchestrateur de saga** : réservation tout-ou-rien, avec compensation.
+- **Registre des contrats** : les contrats publiés par la couche.
+
+```
+                                     ┌──────────────── couche d'intégration ────────────────┐
+ API Gateway / BFF ──REST──▶ saga-orchestrator ──REST canonique──▶ rail-bridge ──IIOP──▶ rail (CORBA, fourni)
+   (coéquipier)              │  recherche agrégée              ├──▶ air-bridge  ──SOAP──▶ air  (SOAP, fourni)
+                             │  saga hold/confirm/cancel       └──▶ autopartage (REST natif, coéquipier)
+                             ├── PostgreSQL (journal de saga + outbox)
+                             └── outbox ──▶ Kafka  mobility.saga.events ──▶ notifications (coéquipier)
+                     traces OTLP de tous les services ──▶ Jaeger
+```
+
+| Module | Rôle | Port hôte |
+|---|---|---|
+| `canonical-model` | `Offer`, `Money`, `OfferId` (`MODE:ref`), messages `hold/confirm/cancel`, codes d'erreur. Aucune dépendance technique. | — |
+| `bridge-core` | API REST canonique commune à tous les bridges, idempotence, mapping d'erreurs, spans. | — |
+| `rail-bridge` | Bridge **CORBA ↔ REST** (JacORB, stubs générés depuis `rail.idl` fourni). | 8091 |
+| `air-bridge` | Bridge **SOAP ↔ REST** (Spring WS, JAXB généré depuis `air.xsd` fourni). | 8092 |
+| `saga-orchestrator` | Recherche agrégée parallèle + **saga** hold → confirm → compensation, outbox Kafka, circuit breakers. | 8090 |
+| `contracts/` | **Registre** : `operator-api.yaml` (OpenAPI) et `saga-events.asyncapi.yaml`. | — |
+
+Infrastructure démarrée avec la couche : Kafka 4.2 en mode KRaft (`localhost:29092`), PostgreSQL (base de la saga) et Jaeger (<http://localhost:16686>).
+
+## Démarrer
+
+À la racine du dépôt (le `docker-compose.yml` racine inclut `integration/docker-compose.yml`) :
+
+```bash
+docker compose up --build        # legacy + couche d'intégration
+./integration/demo/demo.sh       # scénario de démonstration rejouable
+```
+
+Le premier build Maven dans Docker télécharge les dépendances et prend quelques minutes.
+
+### Sans Docker (développement)
+
+```bash
+cd integration
+mvn clean install                # build + 32 tests (dont un vrai aller-retour IIOP)
+```
+
+Le rail-bridge doit tourner dans le réseau Docker, car l'IOR annonce `rail:1050`. Pour le lancer sur l'hôte, démarrez le serveur rail avec `CORBA_ADVERTISED_HOST=localhost` (voir `docs/01-demarrage.md` du kit).
+
+## API de l'orchestrateur (`http://localhost:8090`)
+
+| Méthode | Chemin | Description |
+|---|---|---|
+| `GET` | `/api/v1/offers?origin=&destination=&date=&modes=` | Recherche agrégée en parallèle sur rail, air et autopartage. En cas de panne d'un opérateur, renvoie un résultat partiel avec `unavailableOperators`. |
+| `POST` | `/api/v1/trip-bookings` (en-tête `Idempotency-Key` facultatif) | Réservation multimodale : **201** si `CONFIRMED`, **409** si `COMPENSATED` ou `COMPENSATING`. |
+| `GET` | `/api/v1/trip-bookings/{id}` | Dossier de voyage et état de chaque étape. |
+| `POST` | `/api/v1/trip-bookings/{id}/cancellation` | Annulation d'un voyage confirmé (idempotente). |
+
+```bash
+curl -X POST localhost:8090/api/v1/trip-bookings -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: 1b6f…' -d '{
+    "travellerId": "voyageur-42",
+    "legs": [ {"offerId": "RAIL:RAIL-CAS-RAB-0730", "seats": 1},
+              {"offerId": "AIR:AIR-RBA-ORY-1200",   "seats": 1},
+              {"offerId": "CARSHARING:…",           "seats": 1} ] }'
+```
+
+### Bridges (`:8091` rail, `:8092` air)
+
+Les deux bridges exposent la même API (`contracts/operator-api.yaml`) :
+- `GET /api/v1/offers`
+- `POST /api/v1/holds`
+- `POST /api/v1/holds/{holdId}/confirmation`
+- `DELETE /api/v1/bookings/{reference}`
+
+`/actuator/health` vérifie que le legacy répond réellement : appel `_non_existent()` en IIOP pour le rail, lecture du WSDL pour l'aérien.
+
+## Pour les coéquipiers
+
+- **Autopartage** : implémentez `contracts/operator-api.yaml` avec des `offerId` de la forme `CARSHARING:<id>`, puis renseignez `CARSHARING_URL=http://<service>:8080` pour l'orchestrateur. Aucune autre modification n'est nécessaire.
+- **Notifications** : consommez le topic `mobility.saga.events`, où la clé est le `bookingId`. Les événements utiles sont `SAGA_CONFIRMED`, `SAGA_COMPENSATED` et `TRIP_CANCELLED`. La livraison est « au moins une fois » : dédupliquez sur `eventId`.
+- **API Gateway / BFF** : routez `/api/v1/offers` et `/api/v1/trip-bookings` vers `saga-orchestrator:8080`. Le client ne voit jamais de CORBA ni de SOAP.
+
+## Points d'architecture (détails dans `docs/adr/`)
+
+1. **Couche anti-corruption** ([ADR 0001](docs/adr/0001-modele-canonique-et-couche-anti-corruption.md)). Les types IDL et JAXB ne sortent jamais des adaptateurs. Les contrats legacy ne sont pas copiés : ils sont compilés depuis le starter kit à chaque build.
+2. **Bridges** ([ADR 0002](docs/adr/0002-bridges-de-protocole.md)) :
+   - JacORB fonctionne sous Java 17 grâce à l'ajout de l'API `javax.rmi`.
+   - Le bridge relit l'IOR quand le serveur CORBA redémarre.
+   - Un appel est rejoué seulement s'il est idempotent ou si l'ORB renvoie `COMPLETED_NO`.
+   - `hold` et `confirm` deviennent idempotents (le legacy ne l'est pas).
+3. **Saga orchestrée** ([ADR 0003](docs/adr/0003-saga-orchestree.md)) :
+   - L'avancement est enregistré dans un journal persistant.
+   - Les étapes engagées sont compensées en ordre inverse.
+   - Les issues incertaines (time-out) sont gérées explicitement.
+   - La phase confirm respecte la fenêtre de maintien de 10 min.
+   - Une saga interrompue est reprise automatiquement.
+4. **Outbox, résilience et traçabilité** ([ADR 0004](docs/adr/0004-evenements-outbox-resilience-tracing.md)) :
+   - Outbox transactionnelle vers Kafka.
+   - Retry réservé aux pannes techniques, et un circuit breaker par opérateur.
+   - Une seule trace OpenTelemetry couvre REST → IIOP et REST → SOAP.
+   - Les journaux sont corrélés par `traceId`.
+
+## Scénarios démontrés (`demo/demo.sh`)
+
+| # | Scénario | Résultat attendu |
+|---|---|---|
+| 1 | Recherche Casablanca, 15/11 | offres rail (CORBA) et air (SOAP) au même format |
+| 2 | Train CAS→RAB + vol RAB→ORY | `201 CONFIRMED`, `BK-RAIL-…` et `BK-AIR-…` |
+| 3 | Même requête, même `Idempotency-Key` | même dossier, aucun nouvel appel legacy |
+| 4 | Train ×4 + vol `AIR-CMN-MAD-1800` ×4 (3 places) | `409 COMPENSATED`, train `RELEASED`, places inchangées |
+| 5 | Annulation envoyée deux fois | `CANCELLED`, une seule annulation chez chaque legacy |
+
+Panne du rail (`docker stop rail-operator-corba`), observée pendant les tests :
+- La recherche renvoie un résultat partiel.
+- Une réservation passe en `COMPENSATING`.
+- Le circuit breaker `rail` s'ouvre (`/actuator/circuitbreakers`).
+- Après `docker start`, le bridge relit le nouvel IOR et la reprise automatique termine la compensation.
+
+## Tests
+
+| Module | Tests | Ce qui est vérifié |
+|---|---|---|
+| `canonical-model` | 5 | identifiants canoniques, montants |
+| `bridge-core` | 6 | idempotence de `hold` et `confirm`, codes 409, 503, 422 et 400 |
+| `rail-bridge` | 5 | **vrai IIOP** (servant POA généré depuis l'IDL), mapping, `NotAvailable`, reconnexion après changement d'IOR |
+| `air-bridge` | 5 | vrais messages SOAP (MockWebServiceServer), SOAP Fault, panne réseau |
+| `saga-orchestrator` | 11 | nominal, échec au hold, échec au confirm, confirm incertain, fenêtre expirée, panne pendant la compensation, idempotence, annulation |

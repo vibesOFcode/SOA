@@ -1,0 +1,108 @@
+spring:
+  application:
+    name: saga-orchestrator
+  datasource:
+    # Base PROPRE à l'orchestrateur (journal de saga + outbox). H2 en local, PostgreSQL en Docker.
+    url: ${SAGA_DB_URL:jdbc:h2:file:./data/saga;MODE=PostgreSQL;AUTO_SERVER=TRUE}
+    username: ${SAGA_DB_USER:saga}
+    password: ${SAGA_DB_PASSWORD:saga}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+    template:
+      observation-enabled: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: ${SERVER_PORT:8080}
+
+integration:
+  # Registre des opérateurs : chacun expose l'API canonique contracts/operator-api.yaml
+  operators:
+    RAIL: ${RAIL_BRIDGE_URL:http://localhost:8091}
+    AIR: ${AIR_BRIDGE_URL:http://localhost:8092}
+    # Microservice d'autopartage (coéquipier) — vide = mode non déployé
+    CARSHARING: ${CARSHARING_URL:}
+  connect-timeout: 2s
+  read-timeout: 8s
+  saga:
+    hold-ttl: 10m
+    confirm-safety-margin: 2m
+    stale-after: 2m
+    recovery:
+      enabled: true
+      interval: 30000
+  events:
+    topic: mobility.saga.events
+    publisher:
+      enabled: ${SAGA_EVENTS_ENABLED:true}
+      interval: 1000
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 20s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - ma.mobility.integration.saga.operator.OperatorTechnicalException
+        ignore-exceptions:
+          - ma.mobility.integration.saga.operator.OperatorBusinessException
+    instances:
+      rail: { base-config: default }
+      air: { base-config: default }
+      carsharing: { base-config: default }
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 300ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        retry-exceptions:
+          - ma.mobility.integration.saga.operator.OperatorTechnicalException
+        ignore-exceptions:
+          - ma.mobility.integration.saga.operator.OperatorBusinessException
+    instances:
+      rail: { base-config: default }
+      air: { base-config: default }
+      carsharing: { base-config: default }
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,circuitbreakers,retries
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"

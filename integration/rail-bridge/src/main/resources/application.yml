@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: rail-bridge
+
+server:
+  port: ${SERVER_PORT:8080}
+
+rail:
+  # Volume partagé avec le serveur CORBA (./ior). Le fichier est relu après une panne.
+  ior-file: ${RAIL_IOR_FILE:/ior/RailBooking.ior}
+  # IOR en ligne (optionnel, prioritaire sur le fichier)
+  ior: ${RAIL_IOR:}
+  reply-timeout: ${RAIL_REPLY_TIMEOUT:5s}
+  connect-timeout: ${RAIL_CONNECT_TIMEOUT:3s}
+
+bridge:
+  idempotency:
+    retention: 30m
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  pattern:
+    # Journaux corrélés par identifiant de trace (traceId/spanId)
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+  level:
+    org.jacorb: WARN

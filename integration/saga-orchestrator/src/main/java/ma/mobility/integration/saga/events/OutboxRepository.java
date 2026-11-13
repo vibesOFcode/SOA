@@ -1,0 +1,13 @@
+package ma.mobility.integration.saga.events;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface OutboxRepository extends JpaRepository<OutboxEvent, UUID> {
+
+    List<OutboxEvent> findTop100ByPublishedAtIsNullOrderByCreatedAtAsc();
+
+    List<OutboxEvent> findByAggregateIdOrderByCreatedAtAsc(UUID aggregateId);
+}

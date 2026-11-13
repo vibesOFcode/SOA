@@ -1,0 +1,197 @@
+openapi: 3.0.3
+info:
+  title: API canonique d'opérateur de transport
+  version: 1.0.0
+  description: |
+    Contrat UNIQUE exposé à l'orchestrateur de saga par chaque opérateur, quel que soit
+    son protocole d'origine :
+
+    | Mode         | Implémentation                         | Protocole sous-jacent |
+    |--------------|----------------------------------------|-----------------------|
+    | `RAIL`       | `rail-bridge` (couche d'intégration)   | CORBA / IIOP          |
+    | `AIR`        | `air-bridge`  (couche d'intégration)   | SOAP / XML            |
+    | `CARSHARING` | microservice d'autopartage (natif)     | REST / JSON           |
+
+    **Le microservice d'autopartage doit implémenter ce contrat** pour participer à la
+    recherche agrégée et à la saga (il suffit de renseigner `CARSHARING_URL`).
+
+    Sémantique (miroir des legacy) : `search -> hold -> confirm | cancel`.
+    - un maintien expire au bout de 10 minutes ;
+    - `cancel` est idempotent et accepte un `holdId` OU un `bookingRef` ;
+    - `hold` est idempotent si l'appelant fournit `Idempotency-Key` ;
+    - `confirm` est idempotent par `holdId` (un rejeu renvoie la même `bookingRef`).
+
+    Erreurs au format RFC 7807 (`application/problem+json`) avec un champ `code` :
+    `409 NOT_AVAILABLE` (métier, ne pas rejouer), `503 OPERATOR_UNAVAILABLE` (technique,
+    rejouable), `400 INVALID_REQUEST`, `422 IDEMPOTENCY_CONFLICT`.
+servers:
+  - url: http://localhost:8091/api/v1
+    description: rail-bridge (CORBA)
+  - url: http://localhost:8092/api/v1
+    description: air-bridge (SOAP)
+paths:
+  /operator:
+    get:
+      summary: Description de l'opérateur
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mode: { $ref: "#/components/schemas/TransportMode" }
+                  operator: { type: string, example: rail-operator }
+                  holdTtlSeconds: { type: integer, example: 600 }
+  /offers:
+    get:
+      summary: Recherche d'offres
+      parameters:
+        - { name: origin, in: query, schema: { type: string }, example: Casablanca }
+        - { name: destination, in: query, schema: { type: string }, example: Rabat }
+        - { name: date, in: query, schema: { type: string, format: date }, example: "2026-11-15" }
+      responses:
+        "200":
+          description: Offres (liste éventuellement vide)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Offer" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /holds:
+    post:
+      summary: Maintien temporaire de places
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Clé stable ; un rejeu avec la même clé renvoie le même maintien.
+          schema: { type: string }
+          example: 5c2309db-a821-4ae7-ac77-455fb9d80599:1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HoldRequest" }
+      responses:
+        "201":
+          description: Maintien obtenu
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HoldResponse" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "409": { $ref: "#/components/responses/NotAvailable" }
+        "422": { $ref: "#/components/responses/IdempotencyConflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /holds/{holdId}/confirmation:
+    post:
+      summary: Confirmation d'un maintien (idempotente)
+      parameters:
+        - { name: holdId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Réservation ferme
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConfirmResponse" }
+        "409": { $ref: "#/components/responses/NotAvailable" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bookings/{reference}:
+    delete:
+      summary: Compensation — libère un maintien ou annule une réservation (idempotente)
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          description: holdId OU bookingRef
+          schema: { type: string }
+      responses:
+        "200":
+          description: Toujours un succès, même si la référence est inconnue ou déjà annulée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CancelResponse" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+components:
+  schemas:
+    TransportMode:
+      type: string
+      enum: [RAIL, AIR, CARSHARING]
+    Money:
+      type: object
+      required: [amountMinor, currency]
+      properties:
+        amountMinor: { type: integer, format: int64, description: "Unités mineures (centimes)", example: 8000 }
+        currency: { type: string, example: MAD }
+    Offer:
+      type: object
+      required: [offerId, mode, operator, origin, destination, departure, arrival, unitPrice, seatsAvailable]
+      properties:
+        offerId: { type: string, description: "Identifiant canonique MODE:ref", example: "RAIL:RAIL-CAS-RAB-0730" }
+        mode: { $ref: "#/components/schemas/TransportMode" }
+        operator: { type: string, example: rail-operator }
+        origin: { type: string, example: Casablanca }
+        destination: { type: string, example: Rabat }
+        departure: { type: string, description: "Date-heure locale ISO-8601", example: "2026-11-15T07:30:00" }
+        arrival: { type: string, example: "2026-11-15T08:25:00" }
+        unitPrice: { $ref: "#/components/schemas/Money" }
+        seatsAvailable: { type: integer, example: 120 }
+    HoldRequest:
+      type: object
+      required: [offerId, seats]
+      properties:
+        offerId: { type: string, description: "Canonique (MODE:ref) ou brut", example: "RAIL:RAIL-CAS-RAB-0730" }
+        seats: { type: integer, minimum: 1, example: 1 }
+    HoldResponse:
+      type: object
+      properties:
+        holdId: { type: string, example: HOLD-RAIL-14974fa6-cceb-4574-ae32-1ac450b56a3c }
+        offerId: { type: string }
+        mode: { $ref: "#/components/schemas/TransportMode" }
+        seats: { type: integer }
+        expiresAt: { type: string, format: date-time, description: "Estimation (le legacy ne la renvoie pas)" }
+    ConfirmResponse:
+      type: object
+      properties:
+        holdId: { type: string }
+        bookingRef: { type: string, example: BK-RAIL-0263c03a-b9f7-4cbe-a65d-ddea7d31102b }
+        mode: { $ref: "#/components/schemas/TransportMode" }
+    CancelResponse:
+      type: object
+      properties:
+        reference: { type: string }
+        mode: { $ref: "#/components/schemas/TransportMode" }
+        status:
+          type: string
+          enum: [HOLD_RELEASED, BOOKING_CANCELLED, NOTHING_TO_CANCEL, ACKNOWLEDGED]
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string, example: NOT_AVAILABLE }
+  responses:
+    NotAvailable:
+      description: Refus métier (plus de place, offre inconnue, maintien expiré)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unavailable:
+      description: Opérateur legacy injoignable ou en erreur (rejouable)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Invalid:
+      description: Requête invalide
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    IdempotencyConflict:
+      description: Même Idempotency-Key réutilisée avec une requête différente
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
