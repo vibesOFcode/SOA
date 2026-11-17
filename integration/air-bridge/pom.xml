@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Bridge SOAP <-> REST pour le partenaire aérien.
+
+  Les classes JAXB sont générées depuis le XSD FOURNI
+  (../air-partner-soap/src/main/resources/xsd/air.xsd) — le même schéma dont
+  Spring WS dérive le WSDL publié sur /ws/air.wsdl. Il n'est jamais copié.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>ma.mobility.integration</groupId>
+    <artifactId>integration-parent</artifactId>
+    <version>1.0.0</version>
+  </parent>
+
+  <artifactId>air-bridge</artifactId>
+  <packaging>jar</packaging>
+
+  <dependencies>
+    <dependency>
+      <groupId>ma.mobility.integration</groupId>
+      <artifactId>bridge-core</artifactId>
+    </dependency>
+    <!-- Client SOAP : Spring WS (WebServiceTemplate) + JAXB -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web-services</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.glassfish.jaxb</groupId>
+      <artifactId>jaxb-runtime</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.ws</groupId>
+      <artifactId>spring-ws-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>jaxb2-maven-plugin</artifactId>
+        <version>3.1.0</version>
+        <executions>
+          <execution>
+            <id>xjc-air</id>
+            <phase>generate-sources</phase>
+            <goals><goal>xjc</goal></goals>
+          </execution>
+        </executions>
+        <configuration>
+          <sources>
+            <source>${contracts.air.xsd}</source>
+          </sources>
+          <packageName>ma.mobility.integration.bridge.air.soap</packageName>
+          <noGeneratedHeaderComments>true</noGeneratedHeaderComments>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

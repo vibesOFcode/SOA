@@ -1,0 +1,4 @@
+# Base H2 locale de la saga (exécution hors Docker)
+data/
+*.mv.db
+*.trace.db
