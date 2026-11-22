@@ -72,8 +72,8 @@ done
 
 title "Pour aller plus loin"
 cat <<EOF
-   Événements Kafka : docker exec kafka /opt/kafka/bin/kafka-console-consumer.sh \\
+   Événements Kafka : docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \\
                         --bootstrap-server localhost:9092 --topic mobility.saga.events --from-beginning
    Traces           : http://localhost:16686  (service saga-orchestrator)
-   Logs legacy      : docker logs rail-operator-corba | docker logs air-partner-soap
+   Logs legacy      : docker compose logs rail air
 EOF

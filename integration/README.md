@@ -111,11 +111,11 @@ Les deux bridges exposent la même API (`contracts/operator-api.yaml`) :
 | 4 | Train ×4 + vol `AIR-CMN-MAD-1800` ×4 (3 places) | `409 COMPENSATED`, train `RELEASED`, places inchangées |
 | 5 | Annulation envoyée deux fois | `CANCELLED`, une seule annulation chez chaque legacy |
 
-Panne du rail (`docker stop rail-operator-corba`), observée pendant les tests :
+Panne du rail (`docker compose stop rail` depuis la racine du dépôt), observée pendant les tests :
 - La recherche renvoie un résultat partiel.
 - Une réservation passe en `COMPENSATING`.
 - Le circuit breaker `rail` s'ouvre (`/actuator/circuitbreakers`).
-- Après `docker start`, le bridge relit le nouvel IOR et la reprise automatique termine la compensation.
+- Après `docker compose start rail`, le bridge relit le nouvel IOR et la reprise automatique termine la compensation.
 
 ## Tests
 
