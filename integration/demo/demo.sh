@@ -7,7 +7,7 @@
 #    SAGA=http://hote:8090 ./integration/demo/demo.sh
 #
 #  1. recherche agrégée (CORBA + SOAP en parallèle, modèle canonique)
-#  2. réservation nominale train + avion           -> 201 CONFIRMED
+#  2. réservation nominale train + avion + voiture -> 201 CONFIRMED
 #  3. rejeu idempotent (même Idempotency-Key)      -> même dossier, aucun nouvel appel legacy
 #  4. échec : vol quasi complet (3 places)         -> 409 COMPENSATED, train libéré
 #  5. annulation du voyage confirmé, rejouée       -> CANCELLED, une seule annulation legacy
@@ -45,8 +45,8 @@ for o in d["offers"]:
           o["departure"], o["unitPrice"]["amountMinor"] / 100, o["unitPrice"]["currency"]))
 print("   opérateurs indisponibles :", d["unavailableOperators"] or "aucun")'
 
-title "2. Réservation nominale : train Casablanca->Rabat 07:30 + vol Rabat->Paris 12:00"
-BODY='{"travellerId":"demo","legs":[{"offerId":"RAIL:RAIL-CAS-RAB-0730","seats":1},{"offerId":"AIR:AIR-RBA-ORY-1200","seats":1}]}'
+title "2. Réservation nominale : train + vol + autopartage à Paris"
+BODY='{"travellerId":"demo","legs":[{"offerId":"RAIL:RAIL-CAS-RAB-0730","seats":1},{"offerId":"AIR:AIR-RBA-ORY-1200","seats":1},{"offerId":"CARSHARING:CAR-ORY-001","seats":1}]}'
 RESP=$(curl -sS -X POST "$SAGA/api/v1/trip-bookings" -H "$JSON" -H "Idempotency-Key: demo-$RUN" -d "$BODY" -w '\n%{http_code}')
 CODE=${RESP##*$'\n'}; RESP=${RESP%$'\n'*}
 echo "   HTTP $CODE"; echo "$RESP" | summary

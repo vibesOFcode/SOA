@@ -24,11 +24,8 @@
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <!-- JacORB 3.9 est une bibliothèque Java 8 : le paquet javax.rmi.CORBA,
-         dont l'ORB a besoin à l'exécution, a été retiré du JDK à partir de
-         Java 11. On cible donc Java 8 pour CE service (l'aérien reste en 17). -->
-    <maven.compiler.source>1.8</maven.compiler.source>
-    <maven.compiler.target>1.8</maven.compiler.target>
+    <!-- JacORB requires javax.rmi.CORBA, supplied by jboss-rmi-api below on modern JDKs. -->
+    <maven.compiler.release>25</maven.compiler.release>
     <jacorb.version>3.9</jacorb.version>
     <idl.out>${project.build.directory}/generated-sources/idl</idl.out>
   </properties>
@@ -59,6 +56,12 @@
   <build>
     <finalName>rail-operator-corba-${project.version}</finalName>
     <plugins>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+      </plugin>
 
       <!-- 0. Création du dossier de sortie des sources générées -->
       <plugin>

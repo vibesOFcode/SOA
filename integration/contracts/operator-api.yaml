@@ -29,6 +29,8 @@ servers:
     description: rail-bridge (CORBA)
   - url: http://localhost:8092/api/v1
     description: air-bridge (SOAP)
+  - url: http://localhost:8093/api/v1
+    description: carsharing-service (REST natif)
 paths:
   /operator:
     get:

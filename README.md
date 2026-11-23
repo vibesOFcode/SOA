@@ -5,11 +5,10 @@ Encadrement : *Pr. Mahmoud NASSAR*
 
 ---
 
-Ce dépôt contient les **deux systèmes partenaires « legacy »** que vous devez
-intégrer. Ils sont **fournis, fonctionnels et non modifiables** : vous ne disposez
-que de leurs contrats publiés (IDL et XSD/WSDL). Tout le reste — microservices
-internes, bridges de protocole, modèle canonique, orchestration de saga, API
-Gateway — est à construire par vous.
+Ce dépôt contient les **deux systèmes partenaires « legacy »** à intégrer. Ils sont
+**fournis, fonctionnels et non modifiables** : vous ne disposez que de leurs contrats
+publiés (IDL et XSD/WSDL). La couche d'intégration fournie inclut les microservices,
+bridges de protocole, modèle canonique, orchestration de saga, Gateway et notifications.
 
 ```
                  À CONSTRUIRE (vous)              FOURNI (ce dépôt)
@@ -33,7 +32,7 @@ Gateway — est à construire par vous.
 ## Prérequis
 
 - **Docker** et **Docker Compose** (voie recommandée), ou
-- **JDK 17+** et **Maven 3.9+** pour construire chaque module à la main.
+- **JDK 25** et **Maven 3.9+** pour construire chaque module à la main.
 
 > Au premier build, Maven télécharge JacORB, Spring Boot, etc. depuis Internet.
 > Prévoir une connexion ouverte vers Maven Central.

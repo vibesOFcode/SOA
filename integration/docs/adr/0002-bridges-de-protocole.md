@@ -18,7 +18,7 @@ la même API REST canonique (`contracts/operator-api.yaml`).
 
 | Problème | Traitement |
 |---|---|
-| JacORB 3.9 a besoin de `javax.rmi.CORBA`, retiré du JDK en Java 11 | ajout de la seule API `jboss-rmi-api_1.0_spec` (pas de conflit avec `org.omg.*`) — le bridge reste en Java 17 |
+| JacORB 3.9 a besoin de `javax.rmi.CORBA`, retiré du JDK en Java 11 | ajout de la seule API `jboss-rmi-api_1.0_spec` (pas de conflit avec `org.omg.*`) — le bridge s'exécute sous Java 25 |
 | L'IOR change à chaque redémarrage du serveur | sur `COMM_FAILURE`/`TRANSIENT`/`OBJECT_NOT_EXIST`, la référence est invalidée et l'IOR **relu** |
 | Rejouer un appel CORBA est-il sûr ? | on lit `SystemException.completed` : rejeu automatique seulement si l'opération est idempotente **ou** `COMPLETED_NO` (l'ORB garantit qu'elle n'a pas été exécutée). Un `hold` en `COMPLETED_MAYBE` n'est jamais rejoué |
 | Appels bloquants | `jacorb.connection.client.pending_reply_timeout` et `connect_timeout` ; `jacorb.retries=0` (la résilience est explicite) |
