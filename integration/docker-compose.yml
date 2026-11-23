@@ -112,6 +112,8 @@ services:
         condition: service_started
       air-bridge:
         condition: service_started
+      carsharing-operator:
+        condition: service_started
     environment:
       SAGA_DB_URL: jdbc:postgresql://saga-db:5432/saga
       SAGA_DB_USER: saga
@@ -119,12 +121,25 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       RAIL_BRIDGE_URL: http://rail-bridge:8080
       AIR_BRIDGE_URL: http://air-bridge:8080
-      # Microservice d'autopartage : renseigner son URL quand il est déployé
-      # (ex. http://carsharing-service:8080). Vide = mode non proposé.
-      CARSHARING_URL: ${CARSHARING_URL:-}
+      CARSHARING_URL: ${CARSHARING_URL:-http://carsharing-operator:8080}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     ports:
       - "8090:8080"
+
+  # --- Microservice d'autopartage (REST natif) ---
+  carsharing-operator:
+    build:
+      context: ..
+      dockerfile: integration/Dockerfile
+      target: carsharing-operator
+    image: mobilite/carsharing-operator:1.0.0
+    container_name: carsharing-operator
+    depends_on:
+      - jaeger
+    environment:
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    ports:
+      - "8085:8080"
 
 volumes:
   saga-db-data:

@@ -42,3 +42,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 FROM runtime-base AS saga-orchestrator
 COPY --from=build /src/integration/saga-orchestrator/target/saga-orchestrator-1.0.0.jar app.jar
 ENTRYPOINT ["java", "-jar", "app.jar"]
+
+FROM runtime-base AS carsharing-operator
+COPY --from=build /src/integration/carsharing-operator/target/carsharing-operator-1.0.0.jar app.jar
+ENTRYPOINT ["java", "-jar", "app.jar"]
