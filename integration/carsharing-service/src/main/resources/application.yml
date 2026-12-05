@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: carsharing-service
+
+server:
+  port: ${SERVER_PORT:8080}
+
+carsharing:
+  hold-ttl: PT10M
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}

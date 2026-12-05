@@ -36,7 +36,7 @@ public class RailBookingImpl extends RailBookingPOA {
     private final ConcurrentHashMap<String, Hold>    holds     = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Booking> bookings  = new ConcurrentHashMap<>();
 
-    /** Maintien temporaire (équivalent d'un record, en Java 8). */
+    /** Maintien temporaire (équivalent d'un record). */
     private static final class Hold {
         private final String tripId; private final int seats; private final Instant expiresAt;
         Hold(String tripId, int seats, Instant expiresAt) {
@@ -47,7 +47,7 @@ public class RailBookingImpl extends RailBookingPOA {
         Instant expiresAt() { return expiresAt; }
     }
 
-    /** Réservation ferme (équivalent d'un record, en Java 8). */
+    /** Réservation ferme (équivalent d'un record). */
     private static final class Booking {
         private final String tripId; private final int seats;
         Booking(String tripId, int seats) { this.tripId = tripId; this.seats = seats; }

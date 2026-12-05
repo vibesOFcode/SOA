@@ -18,7 +18,6 @@ services:
   rail:
     build: ./rail-operator-corba
     image: mobilite/rail-operator-corba:1.0.0
-    container_name: rail-operator-corba
     environment:
       # Hôte annoncé dans l'IOR. Pour un bridge tournant DANS ce réseau,
       # laisser "rail". Pour un bridge tournant sur l'hôte, mettre "localhost".
@@ -34,7 +33,6 @@ services:
   air:
     build: ./air-partner-soap
     image: mobilite/air-partner-soap:1.0.0
-    container_name: air-partner-soap
     ports:
       - "8081:8080"          # WSDL: http://localhost:8081/ws/air.wsdl
 

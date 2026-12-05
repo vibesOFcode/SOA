@@ -33,7 +33,7 @@ integration:
   operators:
     RAIL: ${RAIL_BRIDGE_URL:http://localhost:8091}
     AIR: ${AIR_BRIDGE_URL:http://localhost:8092}
-    # Microservice d'autopartage (coéquipier) — vide = mode non déployé
+    # Adresse du microservice d'autopartage — vide = mode non déployé
     CARSHARING: ${CARSHARING_URL:}
   connect-timeout: 2s
   read-timeout: 8s

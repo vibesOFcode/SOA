@@ -38,9 +38,9 @@
       <groupId>org.jacorb</groupId>
       <artifactId>jacorb-omgapi</artifactId>
     </dependency>
-    <!-- JacORB 3.9 est une bibliothèque Java 8 : elle charge javax.rmi.CORBA.Stub, retiré
-         du JDK en Java 11. Plutôt que de rétrograder le bridge en Java 8 (l'énoncé impose
-         Java 17+), on fournit cette seule API (aucun conflit avec org.omg.* de JacORB). -->
+    <!-- JacORB 3.9 charge javax.rmi.CORBA.Stub, retiré du JDK depuis Java 11.
+         On fournit cette seule API (sans conflit avec org.omg.* de JacORB) ;
+         le bridge reste compilé et exécuté sous Java 25. -->
     <dependency>
       <groupId>org.jboss.spec.javax.rmi</groupId>
       <artifactId>jboss-rmi-api_1.0_spec</artifactId>

@@ -6,10 +6,13 @@
 #
 #    docker build -f integration/Dockerfile --target rail-bridge .
 #    docker build -f integration/Dockerfile --target air-bridge .
+#    docker build -f integration/Dockerfile --target carsharing-service .
+#    docker build -f integration/Dockerfile --target api-gateway .
+#    docker build -f integration/Dockerfile --target notification-service .
 #    docker build -f integration/Dockerfile --target saga-orchestrator .
 # =====================================================================
 
-FROM maven:3.9-eclipse-temurin-17 AS build
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /src
 
 # 1) Contrats publiés par les legacy (font foi)
@@ -24,7 +27,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     cd integration && mvn -B -q -DskipTests package
 
 # ---------------------------------------------------------------------
-FROM eclipse-temurin:17-jre AS runtime-base
+FROM eclipse-temurin:25-jre AS runtime-base
 WORKDIR /app
 RUN useradd --system --uid 10001 app
 USER app
@@ -37,6 +40,18 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 FROM runtime-base AS air-bridge
 COPY --from=build /src/integration/air-bridge/target/air-bridge-1.0.0.jar app.jar
+ENTRYPOINT ["java", "-jar", "app.jar"]
+
+FROM runtime-base AS carsharing-service
+COPY --from=build /src/integration/carsharing-service/target/carsharing-service-1.0.0.jar app.jar
+ENTRYPOINT ["java", "-jar", "app.jar"]
+
+FROM runtime-base AS api-gateway
+COPY --from=build /src/integration/api-gateway/target/api-gateway-1.0.0.jar app.jar
+ENTRYPOINT ["java", "-jar", "app.jar"]
+
+FROM runtime-base AS notification-service
+COPY --from=build /src/integration/notification-service/target/notification-service-1.0.0.jar app.jar
 ENTRYPOINT ["java", "-jar", "app.jar"]
 
 FROM runtime-base AS saga-orchestrator
