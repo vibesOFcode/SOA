@@ -1,0 +1,9 @@
+# Le contexte de build est la racine du dépôt : on n'envoie que le nécessaire.
+*
+!rail-operator-corba/src/main/idl/rail.idl
+!air-partner-soap/src/main/resources/xsd/air.xsd
+!integration
+integration/**/target
+integration/**/data
+integration/**/*.iml
+integration/.idea

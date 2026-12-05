@@ -8,6 +8,10 @@
 #
 #  Encadrement : Pr. Mahmoud NASSAR
 # =====================================================================
+# Couche d'intégration (bridges CORBA/SOAP, saga, Kafka, Jaeger) : integration/docker-compose.yml
+include:
+  - integration/docker-compose.yml
+
 services:
 
   # --- Opérateur ferroviaire : serveur CORBA (JacORB) ---

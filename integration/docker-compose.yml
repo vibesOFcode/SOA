@@ -1,0 +1,130 @@
+# =====================================================================
+#  Couche d'intégration — inclus par le docker-compose.yml racine
+#  (directive "include"), donc démarré par un simple :
+#
+#      docker compose up --build
+#
+#  Les chemins ci-dessous sont relatifs à CE fichier (dossier integration/).
+#  Tous les services rejoignent le réseau du projet (mobilite-net).
+# =====================================================================
+services:
+
+  # --- Bus d'événements (KRaft, sans ZooKeeper) ---
+  kafka:
+    image: apache/kafka:4.2.0
+    container_name: kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    ports:
+      - "29092:29092"          # accès depuis l'hôte (kafka-console-consumer, tests)
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  # --- Base propre à l'orchestrateur (journal de saga + outbox) ---
+  saga-db:
+    image: postgres:15-alpine
+    container_name: saga-db
+    environment:
+      POSTGRES_DB: saga
+      POSTGRES_USER: saga
+      POSTGRES_PASSWORD: saga
+    volumes:
+      - saga-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saga -d saga"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # --- Traçabilité distribuée : collecteur OTLP + interface ---
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"          # UI : http://localhost:16686
+
+  # --- Bridge CORBA <-> REST ---
+  rail-bridge:
+    build:
+      context: ..
+      dockerfile: integration/Dockerfile
+      target: rail-bridge
+    image: mobilite/rail-bridge:1.0.0
+    container_name: rail-bridge
+    # (le serveur CORBA "rail" est déclaré dans le compose racine ; le bridge
+    #  tolère son absence au démarrage et relit l'IOR dès qu'il est publié)
+    depends_on:
+      - jaeger
+    environment:
+      RAIL_IOR_FILE: /ior/RailBooking.ior
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    volumes:
+      - ../ior:/ior:ro         # IOR publié par le serveur CORBA (relu après redémarrage)
+    ports:
+      - "8091:8080"
+
+  # --- Bridge SOAP <-> REST ---
+  air-bridge:
+    build:
+      context: ..
+      dockerfile: integration/Dockerfile
+      target: air-bridge
+    image: mobilite/air-bridge:1.0.0
+    container_name: air-bridge
+    depends_on:
+      - jaeger
+    environment:
+      AIR_SOAP_ENDPOINT: http://air:8080/ws
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    ports:
+      - "8092:8080"
+
+  # --- Orchestrateur de saga + recherche agrégée ---
+  saga-orchestrator:
+    build:
+      context: ..
+      dockerfile: integration/Dockerfile
+      target: saga-orchestrator
+    image: mobilite/saga-orchestrator:1.0.0
+    container_name: saga-orchestrator
+    depends_on:
+      saga-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      rail-bridge:
+        condition: service_started
+      air-bridge:
+        condition: service_started
+    environment:
+      SAGA_DB_URL: jdbc:postgresql://saga-db:5432/saga
+      SAGA_DB_USER: saga
+      SAGA_DB_PASSWORD: saga
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      RAIL_BRIDGE_URL: http://rail-bridge:8080
+      AIR_BRIDGE_URL: http://air-bridge:8080
+      # Microservice d'autopartage : renseigner son URL quand il est déployé
+      # (ex. http://carsharing-service:8080). Vide = mode non proposé.
+      CARSHARING_URL: ${CARSHARING_URL:-}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    ports:
+      - "8090:8080"
+
+volumes:
+  saga-db-data:

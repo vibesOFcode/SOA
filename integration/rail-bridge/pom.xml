@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Bridge CORBA <-> REST pour l'opérateur ferroviaire.
+
+  Les stubs clients sont générés depuis l'IDL FOURNI
+  (../rail-operator-corba/src/main/idl/rail.idl), jamais copié : si le contrat
+  évolue, le build du bridge casse immédiatement — c'est voulu.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>ma.mobility.integration</groupId>
+    <artifactId>integration-parent</artifactId>
+    <version>1.0.0</version>
+  </parent>
+
+  <artifactId>rail-bridge</artifactId>
+  <packaging>jar</packaging>
+
+  <properties>
+    <idl.out>${project.build.directory}/generated-sources/idl</idl.out>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>ma.mobility.integration</groupId>
+      <artifactId>bridge-core</artifactId>
+    </dependency>
+    <!-- ORB JacORB côté client + API OMG (org.omg.* a quitté le JDK en Java 11) -->
+    <dependency>
+      <groupId>org.jacorb</groupId>
+      <artifactId>jacorb</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.jacorb</groupId>
+      <artifactId>jacorb-omgapi</artifactId>
+    </dependency>
+    <!-- JacORB 3.9 est une bibliothèque Java 8 : elle charge javax.rmi.CORBA.Stub, retiré
+         du JDK en Java 11. Plutôt que de rétrograder le bridge en Java 8 (l'énoncé impose
+         Java 17+), on fournit cette seule API (aucun conflit avec org.omg.* de JacORB). -->
+    <dependency>
+      <groupId>org.jboss.spec.javax.rmi</groupId>
+      <artifactId>jboss-rmi-api_1.0_spec</artifactId>
+      <version>1.0.6.Final</version>
+    </dependency>
+    <!-- Compilateur IDL : build uniquement -->
+    <dependency>
+      <groupId>org.jacorb</groupId>
+      <artifactId>jacorb-idl-compiler</artifactId>
+      <scope>provided</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-antrun-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>mkdir-idl-out</id>
+            <phase>generate-sources</phase>
+            <goals><goal>run</goal></goals>
+            <configuration>
+              <target><mkdir dir="${idl.out}"/></target>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- IDL -> Java dans un processus séparé (le parser JacORB appelle System.exit). -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.1.0</version>
+        <executions>
+          <execution>
+            <id>idl-compile</id>
+            <phase>generate-sources</phase>
+            <goals><goal>exec</goal></goals>
+            <configuration>
+              <executable>java</executable>
+              <classpathScope>compile</classpathScope>
+              <arguments>
+                <argument>-classpath</argument>
+                <classpath/>
+                <argument>org.jacorb.idl.parser</argument>
+                <argument>-d</argument>
+                <argument>${idl.out}</argument>
+                <argument>${contracts.rail.idl}</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>add-idl-sources</id>
+            <phase>generate-sources</phase>
+            <goals><goal>add-source</goal></goals>
+            <configuration>
+              <sources><source>${idl.out}</source></sources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

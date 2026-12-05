@@ -1,0 +1,64 @@
+asyncapi: 2.6.0
+info:
+  title: Événements de la saga de réservation multimodale
+  version: 1.0.0
+  description: |
+    Publiés par `saga-orchestrator` via une outbox transactionnelle
+    (livraison au moins une fois, ordre garanti par réservation).
+    Les consommateurs (notifications, dossier de voyage…) DOIVENT dédupliquer sur `eventId`.
+servers:
+  docker:
+    url: kafka:9092
+    protocol: kafka
+  host:
+    url: localhost:29092
+    protocol: kafka
+channels:
+  mobility.saga.events:
+    description: Clé du message = bookingId (même partition => ordre préservé par réservation).
+    subscribe:
+      operationId: onSagaEvent
+      message:
+        headers:
+          type: object
+          properties:
+            eventType: { type: string }
+            eventId: { type: string, format: uuid }
+            originTraceId: { type: string, description: "Trace OpenTelemetry de la requête d'origine" }
+        payload:
+          type: object
+          required: [eventId, type, bookingId, occurredAt]
+          properties:
+            eventId: { type: string, format: uuid }
+            type:
+              type: string
+              enum:
+                - SAGA_STARTED
+                - LEG_HELD
+                - LEG_HOLD_FAILED
+                - LEG_CONFIRMED
+                - LEG_CONFIRM_FAILED
+                - LEG_COMPENSATED
+                - LEG_COMPENSATION_FAILED
+                - SAGA_CONFIRMED       # à notifier : voyage réservé
+                - SAGA_COMPENSATING
+                - SAGA_COMPENSATED     # à notifier : réservation impossible, rien n'est débité
+                - TRIP_CANCELLATION_REQUESTED
+                - TRIP_CANCELLED       # à notifier : voyage annulé
+            bookingId: { type: string, format: uuid }
+            travellerId: { type: string }
+            legSeq: { type: integer, nullable: true }
+            mode: { type: string, enum: [RAIL, AIR, CARSHARING], nullable: true }
+            reference: { type: string, nullable: true, description: "holdId ou bookingRef" }
+            reason: { type: string, nullable: true }
+            occurredAt: { type: string, format: date-time }
+          example:
+            eventId: d458d642-1a4e-4a4c-a83f-8b0481dbd4d5
+            type: SAGA_CONFIRMED
+            bookingId: 5c2309db-a821-4ae7-ac77-455fb9d80599
+            travellerId: voyageur-42
+            legSeq: null
+            mode: null
+            reference: null
+            reason: null
+            occurredAt: "2026-11-11T15:45:28.970Z"
